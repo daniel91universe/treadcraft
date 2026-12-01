@@ -141,6 +141,7 @@ class DiscoveryControls:
                     "endpoint": "IPv4 WebSocket endpoint(s)"}
         widths = {column: heading_font.measure(label) + 2 * heading_padding + 8
                   for column, label in headings.items()}
+        widths["endpoint"] = max(330, widths["endpoint"])
         for column, label in headings.items():
             self.listbox.heading(column, text=label)
             self.listbox.column(column, width=widths[column],

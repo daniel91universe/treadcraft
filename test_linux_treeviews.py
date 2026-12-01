@@ -32,6 +32,35 @@ class TreeviewLayoutTests(unittest.TestCase):
         self.root.update()
         return self.app.qz_discovery
 
+    def open_dialog_with_heading_width(self, endpoint_text_width):
+        with patch("qz_discovery_ui.tkfont.Font") as heading_font:
+            heading_font.return_value.measure.side_effect = lambda label: (
+                endpoint_text_width if label.startswith("IPv4") else 200
+            )
+            controls = self.app.qz_discovery
+            controls.open()
+            initial_width = controls.listbox.column("endpoint")["width"]
+        self.root.update()
+        return controls, initial_width
+
+    def test_endpoint_column_keeps_legacy_floor_when_heading_is_narrow(self):
+        controls, initial_width = self.open_dialog_with_heading_width(231)
+        tree = controls.listbox
+        self.assertEqual(initial_width, 330)
+        self.assertEqual(tree.column("endpoint")["minwidth"], 330)
+        self.assertGreaterEqual(tree.column("endpoint")["width"], 330)
+        self.assertEqual(tree.column("service")["minwidth"], 222)
+        self.assertEqual(controls.dialog.minsize()[0], 222 + 330 + 28)
+
+    def test_endpoint_column_keeps_larger_dynamic_heading_width(self):
+        controls, initial_width = self.open_dialog_with_heading_width(444)
+        tree = controls.listbox
+        self.assertEqual(initial_width, 466)
+        self.assertEqual(tree.column("endpoint")["minwidth"], 466)
+        self.assertGreaterEqual(tree.column("endpoint")["width"], 466)
+        self.assertEqual(tree.column("service")["minwidth"], 222)
+        self.assertEqual(controls.dialog.minsize()[0], 222 + 466 + 28)
+
     def test_shared_rows_clear_effective_font_with_vertical_margin(self):
         controls = self.open_dialog()
         style = ttk.Style(self.root)
