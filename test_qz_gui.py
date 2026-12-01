@@ -1,6 +1,7 @@
 import copy
 import json
 from pathlib import Path
+from queue import SimpleQueue
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
@@ -8,6 +9,37 @@ import xml.etree.ElementTree as ET
 
 from app import TreadmillApp, qz_preview, write_qz_xml
 from qz_xml_export import export_workout
+
+
+class QzVerificationResultTests(unittest.TestCase):
+    endpoint = "ws://127.0.0.1:8765/"
+
+    def setUp(self):
+        self.app = TreadmillApp.__new__(TreadmillApp)
+        self.app.qz_result = SimpleQueue()
+        self.app.qz_result.put(("QZ verified.", self.endpoint))
+        self.app.qz_cancel = None
+        self.app.qz_address = Mock()
+        self.app.last_qz_endpoint = None
+        self.app.qz_cancel_button = Mock()
+        self.app.qz_controls = (Mock(),)
+        self.app.qz_status = Mock()
+
+    def test_verified_result_is_saved(self):
+        with patch("app.save_qz_endpoint") as save:
+            self.app.poll_qz_operation()
+        save.assert_called_once_with(self.endpoint)
+        self.app.qz_address.set.assert_called_once_with(self.endpoint)
+        self.assertEqual(self.app.last_qz_endpoint, self.endpoint)
+        self.app.qz_status.set.assert_called_once_with("QZ verified.")
+
+    def test_save_failure_keeps_current_session_endpoint(self):
+        with patch("app.save_qz_endpoint", side_effect=OSError("read only")):
+            self.app.poll_qz_operation()
+        self.assertEqual(self.app.last_qz_endpoint, self.endpoint)
+        self.app.qz_status.set.assert_called_once_with(
+            "QZ verified. The address could not be saved for the next session."
+        )
 
 
 class ExportGuiTests(unittest.TestCase):

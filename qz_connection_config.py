@@ -1,18 +1,26 @@
-"""Store the last verified QZ endpoint in the Windows user profile."""
+"""Store the last verified QZ endpoint in the user configuration directory."""
 
 import json
 import os
 from pathlib import Path
+import sys
 from tempfile import NamedTemporaryFile
 
 from qz_ws_client import normalize_endpoint
 
 
 def _config_path():
-    directory = os.environ.get("LOCALAPPDATA")
-    if not directory:
-        raise OSError("LOCALAPPDATA is unavailable.")
-    return Path(directory) / "TreadCraft" / "qz_connection.json"
+    if sys.platform == "win32":
+        directory = os.environ.get("LOCALAPPDATA")
+        if not directory:
+            raise OSError("LOCALAPPDATA is unavailable.")
+        return Path(directory) / "TreadCraft" / "qz_connection.json"
+
+    directory = os.environ.get("XDG_CONFIG_HOME", "")
+    config_home = Path(directory) if directory else None
+    if config_home is None or not config_home.is_absolute():
+        config_home = Path.home() / ".config"
+    return config_home / "treadcraft" / "qz_connection.json"
 
 
 def load_qz_endpoint():
