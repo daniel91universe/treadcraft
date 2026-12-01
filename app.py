@@ -202,6 +202,17 @@ class TreadmillApp:
         tree_font = tkfont.Font(root=self.root, font=style.lookup("Treeview", "font"))
         line_height = tree_font.metrics("linespace")
         row_padding = max(4, round(line_height * 0.1))
+        if sys.platform.startswith("linux") and style.theme_use() == "clam":
+            # clam's 14 px arrows do not follow the resolved font metrics.
+            default_scrollbar = ttk.Scrollbar(self.root)
+            default_arrow_size = default_scrollbar.winfo_reqwidth()
+            default_scrollbar.destroy()
+            arrow_size = max(default_arrow_size, round(line_height * 0.45))
+            style.configure("TCombobox", arrowsize=arrow_size)
+            style.configure("Vertical.TScrollbar", arrowsize=arrow_size)
+            style.configure("Horizontal.TScrollbar", arrowsize=arrow_size,
+                            background=panel, troughcolor=bg,
+                            bordercolor=bg, arrowcolor=fg)
         style.configure("Treeview", background=self.colors["input"],
                         fieldbackground=self.colors["input"], foreground=fg,
                         rowheight=line_height + 2 * row_padding,
