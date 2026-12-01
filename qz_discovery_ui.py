@@ -3,7 +3,7 @@ import asyncio
 from queue import Empty, SimpleQueue
 from threading import Event, Thread
 import tkinter as tk
-from tkinter import ttk
+from tkinter import font as tkfont, ttk
 
 from qz_discovery import discover
 
@@ -89,6 +89,21 @@ class DiscoveryControls:
             warning = " [TXT incomplete]" if service.warning else ""
             self.listbox.insert("", "end", iid=str(index),
                                 values=(name + warning, ', '.join(service.endpoints)))
+        self.show_selection_details()
+
+    def show_selection_details(self, event=None):
+        selected = self.listbox.selection()
+        if selected and int(selected[0]) < len(self.services):
+            service = self.services[int(selected[0])]
+            name = service.name.removesuffix("._qzws._tcp.local.")
+            name = "".join(c if c.isprintable() else " " for c in name)
+            details = "\n".join((name, *service.endpoints))
+        else:
+            details = "Select a service to read its full name and address(es)."
+        self.details.configure(state="normal")
+        self.details.delete("1.0", "end")
+        self.details.insert("1.0", details)
+        self.details.configure(state="disabled")
 
     def connect(self):
         if self.app.qz_result is not None:
@@ -119,11 +134,29 @@ class DiscoveryControls:
         ttk.Label(frame, textvariable=self.status, wraplength=500).pack(fill="x")
         self.listbox = ttk.Treeview(frame, columns=("service", "endpoint"),
                                     show="headings", height=5, selectmode="browse")
-        self.listbox.heading("service", text="QZ service (unverified)")
-        self.listbox.heading("endpoint", text="IPv4 WebSocket endpoint(s)")
-        self.listbox.column("service", width=210, minwidth=120)
-        self.listbox.column("endpoint", width=330, minwidth=180)
+        style = ttk.Style(dialog)
+        heading_font = tkfont.Font(root=dialog, font=style.lookup("Treeview.Heading", "font"))
+        heading_padding = int(dialog.tk.splitlist(style.lookup("Treeview.Heading", "padding"))[0])
+        headings = {"service": "QZ service (unverified)",
+                    "endpoint": "IPv4 WebSocket endpoint(s)"}
+        widths = {column: heading_font.measure(label) + 2 * heading_padding + 8
+                  for column, label in headings.items()}
+        for column, label in headings.items():
+            self.listbox.heading(column, text=label)
+            self.listbox.column(column, width=widths[column],
+                                minwidth=widths[column], stretch=True)
+        dialog.minsize(sum(widths.values()) + 28, 0)
         self.listbox.pack(fill="both", expand=True, pady=8)
+        ttk.Label(frame, text="Selected service and address(es) — select to copy; scroll for more:").pack(fill="x")
+        self.details = tk.Text(frame, height=2, width=1, wrap="char",
+                               font=style.lookup("Treeview", "font"),
+                               background=self.app.colors["input"],
+                               foreground=self.app.colors["foreground"],
+                               selectbackground=self.app.colors["selected"],
+                               relief="flat", borderwidth=0, highlightthickness=0,
+                               padx=7, pady=4)
+        self.details.pack(fill="x", pady=(0, 8))
+        self.listbox.bind("<<TreeviewSelect>>", self.show_selection_details)
         actions = ttk.Frame(frame)
         actions.pack(fill="x")
         self.app.make_button(actions, text="Search again", role="Secondary", command=self.search).pack(side="left")

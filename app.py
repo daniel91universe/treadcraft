@@ -199,9 +199,13 @@ class TreadmillApp:
                         bordercolor=self.colors["green"])
         style.configure("Compact.Success.TButton", padding=(7, 4))
         style.map("Success.TButton", background=[("active", "#28785A")])
+        tree_font = tkfont.Font(root=self.root, font=style.lookup("Treeview", "font"))
+        line_height = tree_font.metrics("linespace")
+        row_padding = max(4, round(line_height * 0.1))
         style.configure("Treeview", background=self.colors["input"],
                         fieldbackground=self.colors["input"], foreground=fg,
-                        rowheight=29, bordercolor=self.colors["border"],
+                        rowheight=line_height + 2 * row_padding,
+                        bordercolor=self.colors["border"],
                         lightcolor=self.colors["border"], darkcolor=self.colors["border"])
         style.configure("Treeview.Heading", background=self.colors["panel_alt"],
                         foreground=fg, padding=7, font=(UI_FONT, 9, "bold"))
