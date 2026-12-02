@@ -1358,8 +1358,8 @@ class TreadmillApp:
     def send_to_qz(self):
         if self.qz_result is not None:
             return
-        if not self.qz_address.get().strip():
-            self.qz_status.set("Open QZ Devices and connect to a device before sending a workout.")
+        if not self.last_qz_endpoint or self.qz_address.get().strip() != self.last_qz_endpoint:
+            self.qz_status.set("Open QZ Devices and verify a device before sending a workout.")
             return
         name = self.workout_name.get().strip() or DEFAULT_WORKOUT_NAME
         try:
@@ -1423,13 +1423,16 @@ class TreadmillApp:
             return
         if self.qz_cancel is not None and self.qz_cancel.is_set():
             message = "QZ verification cancelled."
-        elif endpoint is not None:
+            endpoint = None
+        if endpoint is not None:
             self.qz_address.set(endpoint)
             self.last_qz_endpoint = endpoint
             try:
                 save_qz_endpoint(endpoint)
             except OSError:
                 message = "QZ verified. The address could not be saved for the next session."
+        elif self.qz_cancel is not None:
+            self.qz_address.set("")
         self.qz_cancel = self.qz_result = None
         self.qz_cancel_button.state(["disabled"])
         self.qz_cancel_button.grid_remove()
