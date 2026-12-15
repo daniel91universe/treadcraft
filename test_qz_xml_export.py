@@ -29,9 +29,9 @@ class ExportTests(unittest.TestCase):
             end = set(row.attrib) & {"duration", "distance"}
             self.assertTrue(end)
             self.assertEqual(set(row.attrib) - end,
-                             {"speed", "inclination", "forcespeed", "zonehr"})
+                             {"speed", "inclination", "forcespeed"})
             self.assertEqual(row.get("forcespeed"), "1")
-            self.assertEqual(row.get("zonehr"), "0")
+            self.assertNotIn("zonehr", row.attrib)
             self.assertGreater(float(row.get("speed")), 0)
             self.assertGreaterEqual(float(row.get("inclination")), 0)
             if "duration" in end:
@@ -45,7 +45,7 @@ class ExportTests(unittest.TestCase):
         result = export_workout({"segments": [segment()]})
         row, = self.rows(result)
         self.assertEqual(row.attrib, dict(duration="00:10:00", speed="8",
-                         inclination="1", forcespeed="1", zonehr="0"))
+                         inclination="1", forcespeed="1"))
         self.assertEqual(result.timed_seconds, 600)
         self.assertIn("hardware_unverified", {d.code for d in result.diagnostics})
 

@@ -28,8 +28,10 @@ def build_save_payload(workout, *, name):
             "speed": float(attributes["speed"]),
             "inclination": float(attributes["inclination"]),
             "forcespeed": attributes["forcespeed"] == "1",
-            "zoneHR": int(attributes["zonehr"]),
         }
+        # QZ treats zone zero as an active heart-rate target.
+        if "zonehr" in attributes:
+            row["zoneHR"] = int(attributes["zonehr"])
         if "distance" in attributes:
             row["distance"] = float(attributes["distance"])
         rows.append(row)

@@ -69,7 +69,6 @@ def _row_attributes(segment, path, repetitions, diagnostics):
         speed=format(speed.normalize(), "f"),
         inclination=format(Decimal(str(segment["incline_percent"])).normalize(), "f"),
         forcespeed="1",
-        zonehr="0",
     )
     return attributes, seconds, adjustment
 

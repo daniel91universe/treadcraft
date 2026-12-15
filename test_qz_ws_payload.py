@@ -20,8 +20,24 @@ class QzSavePayloadTests(unittest.TestCase):
             "msg": "savetrainingprogram",
             "content": {"name": "Tempo", "list": [{
                 "duration": "00:10:00", "speed": 8, "inclination": 2.5,
-                "forcespeed": True, "zoneHR": 0,
+                "forcespeed": True,
             }]},
+        })
+
+    def test_timed_workout_matches_tc_beta_08_diagnostic_payload(self):
+        workout = {"segments": [
+            segment(1, 3, 0), segment(1.5, 4, 2), segment(1, 5, 3), segment(1, 3, 0),
+        ]}
+        expected_rows = [
+            {"duration": duration, "speed": speed, "inclination": incline, "forcespeed": True}
+            for duration, speed, incline in [
+                ("00:01:00", 3, 0), ("00:01:30", 4, 2),
+                ("00:01:00", 5, 3), ("00:01:00", 3, 0),
+            ]
+        ]
+        self.assertEqual(build_save_payload(workout, name="TC-BETA-08"), {
+            "msg": "savetrainingprogram",
+            "content": {"name": "TC-BETA-08", "list": expected_rows},
         })
 
     def test_distance_in_meters_and_kilometers(self):
@@ -31,9 +47,25 @@ class QzSavePayloadTests(unittest.TestCase):
                     measure_mode="Distance", distance_unit=unit, measure_value=value,
                 )]}
                 row, = build_save_payload(workout, name="Distance")["content"]["list"]
+                self.assertNotIn("zoneHR", row)
                 self.assertIsInstance(row["distance"], (int, float))
                 self.assertEqual(row["distance"], 3.000125)
                 self.assertEqual(row["duration"], "00:22:30")
+
+    def test_mixed_workout_changes_incline_without_heart_rate_control(self):
+        workout = {"segments": [
+            segment(2, 6, 0),
+            segment(speed=12, incline=2.5, measure_mode="Distance",
+                    distance_unit="m", measure_value=500),
+            segment(1, 6, 1),
+        ]}
+        rows = build_save_payload(workout, name="Mixed")["content"]["list"]
+        self.assertEqual(rows, [
+            {"duration": "00:02:00", "speed": 6, "inclination": 0, "forcespeed": True},
+            {"distance": 0.5, "duration": "00:02:30", "speed": 12,
+             "inclination": 2.5, "forcespeed": True},
+            {"duration": "00:01:00", "speed": 6, "inclination": 1, "forcespeed": True},
+        ])
 
     def test_multiple_blocks_keep_repeats_and_recoveries_in_order(self):
         workout = {"blocks": [
