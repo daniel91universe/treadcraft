@@ -1,0 +1,124 @@
+name: Windows build and packaging
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Identify the release candidate
+        id: candidate
+        run: |
+          $source = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $source -cne $env:GITHUB_SHA) {
+            throw 'The checkout does not match the workflow source commit.'
+          }
+          $heading = Get-Content CHANGELOG.md | Where-Object { $_ -match '^## v' } | Select-Object -First 1
+          if ($heading -cnotmatch '^## v(?<version>\d+\.\d+\.\d+)(?:\s|$)') {
+            throw 'The latest changelog entry must specify the release version.'
+          }
+          $version = $Matches.version
+          $notes = "RELEASE_NOTES_v$version.md"
+          $archive = "TreadCraft-v$version-windows-x64.zip"
+          if (-not (Select-String -LiteralPath $notes -Pattern "# TreadCraft v$version " -SimpleMatch -Quiet) `
+              -or -not (Select-String -LiteralPath README.md -Pattern $archive -SimpleMatch -Quiet)) {
+            throw 'Release notes and README must match the changelog version.'
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "notes=$notes" >> $env:GITHUB_OUTPUT
+          "archive=$archive" >> $env:GITHUB_OUTPUT
+          "Source commit: $source" >> $env:GITHUB_STEP_SUMMARY
+          "Release candidate: v$version" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Set up Python 3.12.10 x64
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12.10'
+          architecture: x64
+
+      - name: Install pinned dependencies
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m venv .venv-build
+          .\.venv-build\Scripts\python.exe -m pip install -r requirements-build.txt
+          .\.venv-build\Scripts\python.exe -m pip check
+
+      - name: Run Windows tests
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          .\.venv-build\Scripts\python.exe -c "import platform, struct, tkinter; assert platform.system() == 'Windows' and struct.calcsize('P') == 8 and platform.python_version() == '3.12.10'; root = tkinter.Tk(); print(platform.platform(), platform.python_version(), root.tk.call('info', 'patchlevel')); root.destroy()"
+          .\.venv-build\Scripts\python.exe -B -m unittest discover -v
+
+      - name: Build Windows portable with PyInstaller
+        run: .\.venv-build\Scripts\python.exe -m PyInstaller --clean --noconfirm TreadCraft.spec
+
+      - name: Verify the onedir package and create the ZIP
+        id: package
+        env:
+          ARCHIVE: ${{ steps.candidate.outputs.archive }}
+          RELEASE_NOTES: ${{ steps.candidate.outputs.notes }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $package = 'dist/TreadCraft'
+          $requiredFiles = @(
+            'TreadCraft.exe', '_internal/python312.dll', '_internal/_tkinter.pyd',
+            '_internal/_tcl_data/init.tcl', '_internal/_tk_data/tk.tcl'
+          )
+          foreach ($relative in $requiredFiles) {
+            $file = Get-Item -LiteralPath (Join-Path $package $relative)
+            if ($file.PSIsContainer -or $file.Length -eq 0) {
+              throw "Missing or empty package file: $relative"
+            }
+          }
+          foreach ($relative in @('LICENSE', 'README.md', 'CHANGELOG.md', $env:RELEASE_NOTES, 'examples/3x3000mt.json')) {
+            $source = (Get-FileHash -LiteralPath $relative).Hash
+            $packaged = (Get-FileHash -LiteralPath (Join-Path $package $relative)).Hash
+            if ($source -cne $packaged) {
+              throw "Packaged file differs from source: $relative"
+            }
+          }
+          Compress-Archive -Path $package -DestinationPath $env:ARCHIVE
+          @'
+          import os
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          dist = Path('dist')
+          expected = {path.relative_to(dist).as_posix() for path in (dist / 'TreadCraft').rglob('*') if path.is_file()}
+          with ZipFile(os.environ['ARCHIVE']) as archive:
+              actual = {entry.filename for entry in archive.infolist() if not entry.is_dir()}
+              if actual != expected:
+                  raise RuntimeError(f'ZIP file list differs from onedir: missing={expected - actual}, extra={actual - expected}')
+              if (bad_entry := archive.testzip()) is not None:
+                  raise RuntimeError(f'ZIP integrity check failed for {bad_entry}')
+          '@ | .\.venv-build\Scripts\python.exe -
+          $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $env:ARCHIVE).Hash.ToLowerInvariant()
+          "$digest  $env:ARCHIVE" | Set-Content -Encoding ascii -LiteralPath "$env:ARCHIVE.sha256"
+          "ZIP: $env:ARCHIVE" >> $env:GITHUB_STEP_SUMMARY
+          "ZIP SHA-256: $digest" >> $env:GITHUB_STEP_SUMMARY
+          "artifact_name=$($env:ARCHIVE -replace '\.zip$', '')-$env:GITHUB_SHA-attempt-$env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_OUTPUT
+
+      - name: Upload the ZIP and SHA-256
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.package.outputs.artifact_name }}
+          path: |
+            ${{ steps.candidate.outputs.archive }}
+            ${{ steps.candidate.outputs.archive }}.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
