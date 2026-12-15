@@ -2,7 +2,9 @@
 
 TreadCraft builds treadmill workouts from timed and distance-based segments and repeated blocks. Save editable JSON, export QZ XML, or explicitly send a workout to a compatible QZ application over the local network.
 
-## v0.5.0
+## v0.5.1
+
+Fixed-speed workouts no longer request QZ heart-rate control when exported as XML or sent over WebSocket. Configured speed, incline, duration and distance targets are preserved.
 
 The compact toolbar has three columns:
 
@@ -13,7 +15,7 @@ The compact toolbar has three columns:
 
 The **Segments** and **Blocks** editors use matching Add/Update and Remove/Duplicate actions. Select a segment to load its fields, then use **Update Segment** to apply changes. Drag a block heading to reorder the whole block with its repeats and segments. A line marks the destination; Esc or an outside-list release cancels the block move. Existing segment dragging remains available.
 
-See [CHANGELOG.md](CHANGELOG.md) and [v0.5.0 release notes](RELEASE_NOTES_v0.5.0.md). Earlier releases remain documented in their own versioned notes.
+See [CHANGELOG.md](CHANGELOG.md) and [v0.5.1 release notes](RELEASE_NOTES_v0.5.1.md). Earlier releases remain documented in their own versioned notes.
 
 ## Windows portable
 
@@ -21,10 +23,10 @@ The Windows x64 onedir package includes Python and Tcl/Tk; the target PC does no
 
 Use **Open Workout** to open the bundled example. Save user JSON and XML files to a writable folder such as Documents. The app stores the last verified QZ endpoint separately under `%LOCALAPPDATA%/TreadCraft/qz_connection.json`.
 
-Compare the archive checksum with the checksum supplied for that exact candidate:
+Compare the archive checksum with the checksum supplied for that exact archive:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\TreadCraft-v0.5.0-windows-x64-RC.zip'
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\TreadCraft-v0.5.1-windows-x64.zip'
 ```
 
 A checksum establishes file integrity, not publisher identity. The executable is unsigned. Keep Windows security protections enabled. Source code ZIPs require the Python setup below; they are not portable binaries.
@@ -76,7 +78,7 @@ Writing a new XML file requires a filesystem supporting hard links; choose anoth
 
 ## Commercial LE limitations
 
-**Check Commercial LE** assesses a preliminary capability profile. It does not connect to or control the treadmill. Negative incline is blocked. Hardware tests remain pending: connection, reported/commanded speed, incline/decline, timed and distance transitions, pause, resume and stop. No hardware success is inferred from file export or network transport.
+**Check Commercial LE** assesses a preliminary capability profile. It does not connect to or control the treadmill. Negative incline is blocked. Timed workouts passed physical validation on a NordicTrack Commercial LE with QZ beta 2.22. The QZ preview of distance segments sent over WebSocket still has a known issue, and physical execution of those segments after TC-FIX-01 remains unverified. Starting the treadmill still relies on an operating workaround.
 
 ## Tests and reproducible build procedure
 
@@ -95,8 +97,8 @@ Validated builder: Python 3.12.10/Tcl-Tk 8.6.15, PyInstaller 6.22.3 and hooks 20
 Check `dist/TreadCraft` for the exe, complete `_internal`, LICENSE, README and example. Copy that entire folder to an independent directory and test it before archiving. A local candidate ZIP can be created after automated checks pass:
 
 ```powershell
-Compress-Archive -Path .\dist\TreadCraft -DestinationPath .\TreadCraft-v0.5.0-windows-x64-RC.zip
-Get-FileHash -Algorithm SHA256 -LiteralPath .\TreadCraft-v0.5.0-windows-x64-RC.zip
+Compress-Archive -Path .\dist\TreadCraft -DestinationPath .\TreadCraft-v0.5.1-windows-x64.zip
+Get-FileHash -Algorithm SHA256 -LiteralPath .\TreadCraft-v0.5.1-windows-x64.zip
 ```
 
 Verify the extracted archive and test creation/editing, drag-and-drop, JSON save/reopen and eight-row XML export on the new portable, including a Windows device without Python. Build success and startup alone do not complete this functional validation. A checksum must always correspond to the archive being distributed.

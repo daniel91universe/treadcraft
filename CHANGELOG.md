@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.5.1
+
+- Fixed unintended QZ heart-rate control for fixed-speed workouts in XML export and WebSocket sends. Speed, incline, duration and distance targets are preserved.
+- Added automated regression coverage for timed and mixed workouts and verified timed workouts on a NordicTrack Commercial LE with QZ beta 2.22.
+- Improved Linux controls and device details, persisted the QZ endpoint in XDG configuration and required endpoint verification before sending.
+
 ## v0.5.0 · 2026-11-17
 
 - Added bounded QZ DNS-SD discovery for builds advertising `_qzws._tcp.local.`, with explicit identity verification and workout sending.

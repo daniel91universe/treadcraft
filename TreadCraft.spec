@@ -19,7 +19,7 @@ coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name='TreadCraf
 # User-facing files belong beside the executable, not under _internal.
 release_root = Path(coll.name)
 source_root = Path(SPECPATH)
-for relative in ('LICENSE', 'README.md', 'CHANGELOG.md', 'RELEASE_NOTES_v0.5.0.md', 'examples/3x3000mt.json'):
+for relative in ('LICENSE', 'README.md', 'CHANGELOG.md', 'RELEASE_NOTES_v0.5.1.md', 'examples/3x3000mt.json'):
     target = release_root / relative
     target.parent.mkdir(parents=True, exist_ok=True)
     copy2(source_root / relative, target)
