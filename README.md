@@ -55,6 +55,8 @@ Close the Tkinter test window before launching the app. Runtime versions are web
 
 Workout JSON continues to store numeric minutes for timed segments and numeric km/h for speed. Switching units preserves the speed behind the rounded pace display, including values from presets and existing workouts. Editing the entry sets a new speed. The speed must be greater than 0 and at most 20 km/h (fastest pace `03:00`/km). Older durations with fractional seconds are displayed to the nearest second and retain their original precision until you change the duration. Times shown for distance segments are estimates. QZ accepts per-row durations from `00:00:01` through `23:59:59`.
 
+Use **Workout Preview** beside the summary to jump to the graph below the editor. It plots speed and incline against elapsed time. The steps show the programmed targets in workout order, including each repeat. Distance segments contribute estimated durations. The graph updates when you apply an edit. For workouts with more than 2,000 segment occurrences, the preview labels the displayed prefix and the summary still covers the full workout.
+
 ## QZ discovery, verification and sending
 
 Automatic discovery requires QZ to publish **`_qzws._tcp.local.`** with its current WebSocket endpoint. Support is not universal across QZ versions. Official QZ Android 2.20.29 without this advertisement cannot be discovered automatically; XML file import remains available.

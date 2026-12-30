@@ -2,7 +2,9 @@
 
 import math
 import re
+from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
+from itertools import islice
 
 
 SEGMENT_FIELDS = {
@@ -203,17 +205,57 @@ def segment_duration_minutes(segment):
     return segment["duration_min"]
 
 
+def _segment_groups(blocks):
+    for entry in blocks:
+        if entry["type"] == "segment":
+            yield (entry["segment"],), 1
+        else:
+            yield entry["segments"], entry["repetitions"]
+
+
+@dataclass(frozen=True)
+class ProfileSpan:
+    """Target values over a half-open interval of elapsed minutes."""
+
+    start: Decimal
+    end: Decimal
+    speed: float
+    incline: float
+    estimated: bool
+
+
+@dataclass(frozen=True)
+class WorkoutProfile:
+    spans: tuple[ProfileSpan, ...]
+    occurrences: int
+
+
+def build_workout_profile(blocks, limit=2000):
+    """Return a bounded chronological prefix and the full occurrence count."""
+    spans = []
+    elapsed = Decimal(0)
+    occurrences = 0
+    for segments, repetitions in _segment_groups(blocks):
+        occurrences += len(segments) * repetitions
+        if not segments or len(spans) == limit:
+            continue
+        expanded = (segment for _ in range(repetitions) for segment in segments)
+        for segment in islice(expanded, limit - len(spans)):
+            # Keep elapsed coordinates finite even when expanding a group near
+            # the float limit changes the order of addition from the summary.
+            end = elapsed + Decimal(str(segment_duration_minutes(segment)))
+            spans.append(ProfileSpan(elapsed, end, segment["speed_kmh"],
+                                     segment["incline_percent"],
+                                     segment["measure_mode"] == "Distance"))
+            elapsed = end
+    return WorkoutProfile(tuple(spans), occurrences)
+
+
 def calculate_totals(blocks):
     """Use programmed times and the existing estimates for distance segments."""
     duration = 0.0
     distance = 0.0
-    for entry in blocks:
-        if entry["type"] == "segment":
-            segments = [entry["segment"]]
-            repetitions = 1
-        else:
-            segments = entry["segments"]
-            repetitions = entry["repetitions"]
+    for segments, repetitions in _segment_groups(blocks):
         for segment in segments:
             duration += segment_duration_minutes(segment) * repetitions
             distance += segment["estimated_distance_km"] * repetitions

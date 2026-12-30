@@ -18,6 +18,7 @@ from workout_data import (
     segment_duration_minutes,
     calculate_totals as workout_totals,
 )
+from workout_preview import WorkoutPreview
 from device_capabilities import ProfileCompatibilityError, assess_workout
 from qz_connection_config import load_qz_endpoint, save_qz_endpoint
 from qz_discovery import verify_service
@@ -310,6 +311,8 @@ class TreadmillApp:
         self.create_qz_controls()
         summary_bar = ttk.Frame(self.root, padding=(12, 0, 12, 6))
         summary_bar.pack(fill="x")
+        self.make_button(summary_bar, text="Workout Preview", role="Secondary",
+                         command=self.show_workout_preview).pack(side="right")
         self.summary = tk.StringVar()
         ttk.Label(
             summary_bar,
@@ -337,6 +340,9 @@ class TreadmillApp:
         self.content_frame.bind("<Configure>", self._on_content_configure)
         self.page_canvas.bind("<Configure>", self._on_canvas_configure)
         self.root.bind("<MouseWheel>", self._on_mousewheel, add="+")
+        if self.root.tk.call("tk", "windowingsystem") == "x11":
+            self.root.bind("<Button-4>", self._on_mousewheel, add="+")
+            self.root.bind("<Button-5>", self._on_mousewheel, add="+")
         self.root.bind("<FocusIn>", self._on_workspace_focus, add="+")
 
         # WORKOUT TREE
@@ -584,6 +590,8 @@ class TreadmillApp:
         self.content_frame.columnconfigure(0, weight=1)
         self.structure_panel.grid(row=0, column=0, sticky="nsew", padx=12, pady=4)
         editor.grid(row=0, column=1, sticky="new", padx=(0, 12), pady=4)
+        self.workout_preview = WorkoutPreview(self.content_frame, self.colors, UI_FONT)
+        self.workout_preview.grid(row=1, column=0, columnspan=2, sticky="ew", padx=12, pady=4)
         self.root.after_idle(self._set_initial_window_size)
 
     def _set_initial_window_size(self):
@@ -595,8 +603,14 @@ class TreadmillApp:
             widget.winfo_reqheight() for widget in self.root.pack_slaves()
             if widget is not self.page_canvas.master
         )
-        height = header_height + self.content_frame.winfo_reqheight()
+        editor_height = self.content_frame.grid_bbox(0, 0, 1, 0)[3]
+        height = header_height + editor_height
         self.root.geometry(f"{width}x{max(600, min(height, self.root.maxsize()[1]))}")
+
+    def show_workout_preview(self):
+        self.page_canvas.yview_moveto(
+            self.workout_preview.winfo_y() / self.content_frame.winfo_height()
+        )
 
     def _on_content_configure(self, event=None):
         height = max(self.page_canvas.winfo_height(), self.content_frame.winfo_reqheight())
@@ -613,7 +627,8 @@ class TreadmillApp:
         if event.widget is not self.tree and (
             event.widget is self.page_canvas or self._in_workspace(event.widget)
         ):
-            self.page_canvas.yview_scroll(int(-event.delta / 120), "units")
+            steps = {4: -1, 5: 1}.get(event.num, int(-event.delta / 120))
+            self.page_canvas.yview_scroll(steps, "units")
 
     def _in_workspace(self, widget):
         while widget is not None:
@@ -1388,6 +1403,7 @@ class TreadmillApp:
             f"Total duration: {format_time_minutes(total_duration)}"
             f" | Estimated distance: {total_distance:.2f} km"
         )
+        self.workout_preview.set_workout(self.blocks, total_duration)
 
     # --------------------------------------------------
     # SAVE WORKOUT
