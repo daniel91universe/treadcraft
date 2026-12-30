@@ -32,7 +32,10 @@ class ArchiveStartupTests(unittest.TestCase):
 @unittest.skipUnless(sys.platform == "win32", "requires the Windows desktop APIs")
 class ProcessTests(unittest.TestCase):
     def start_fixture(self, script):
-        process = subprocess.Popen([sys.executable, "-B", "-c", script])
+        # A Windows venv's python.exe redirects to a child interpreter. Launch
+        # the base interpreter directly so Popen tracks the actual GUI owner.
+        interpreter = Path(sys.base_prefix) / "python.exe"
+        process = subprocess.Popen([str(interpreter), "-B", "-c", script])
 
         def cleanup():
             if process.poll() is None:
