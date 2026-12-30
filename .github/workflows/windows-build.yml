@@ -112,6 +112,16 @@ jobs:
           "ZIP SHA-256: $digest" >> $env:GITHUB_STEP_SUMMARY
           "artifact_name=$($env:ARCHIVE -replace '\.zip$', '')-$env:GITHUB_SHA-attempt-$env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_OUTPUT
 
+      - name: Test Windows smoke checks
+        timeout-minutes: 2
+        run: .\.venv-build\Scripts\python.exe -B -u -m unittest discover -s scripts -p test_smoke_windows_portable.py -v
+
+      - name: Smoke test the extracted Windows portable
+        timeout-minutes: 2
+        env:
+          ARCHIVE: ${{ steps.candidate.outputs.archive }}
+        run: .\.venv-build\Scripts\python.exe -B -u scripts/smoke_windows_portable.py $env:ARCHIVE
+
       - name: Upload the ZIP and SHA-256
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
