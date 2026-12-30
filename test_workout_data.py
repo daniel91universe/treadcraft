@@ -240,6 +240,8 @@ class EditorIntegrationTests(unittest.TestCase):
     def test_ui_input_uses_the_same_validation(self):
         editor = self.make_editor()
         editor.loaded_time_minutes = None
+        editor.editor_speed_kmh = None
+        editor.displayed_speed_unit = "km/h"
         for name, value in (("segment_name", "Easy"), ("measure_mode", "Time"),
                             ("measure_value", "10:00"), ("distance_unit", "km"),
                             ("speed", "NaN"), ("incline", "1")):

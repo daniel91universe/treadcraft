@@ -13,8 +13,9 @@ from tempfile import NamedTemporaryFile
 from threading import Event, Thread
 import xml.etree.ElementTree as ET
 from workout_data import (
-    format_time_minutes, normalize_segment, normalize_workout, normalize_block_values,
-    parse_time_minutes, segment_duration_minutes,
+    format_pace, format_time_minutes, normalize_segment, normalize_workout,
+    normalize_block_values, parse_pace_speed, parse_speed_kmh, parse_time_minutes,
+    segment_duration_minutes,
     calculate_totals as workout_totals,
 )
 from device_capabilities import ProfileCompatibilityError, assess_workout
@@ -529,13 +530,26 @@ class TreadmillApp:
         self.distance_unit_label.grid_remove()
         self.distance_unit_menu.grid_remove()
 
-        ttk.Label(input_frame, text="Speed (km/h):").grid(
-            row=0, column=2, padx=5, sticky="w"
+        self.speed_label = ttk.Label(input_frame, text="Speed:")
+        self.speed_label.grid(row=0, column=2, padx=5, sticky="w")
+        speed_fields = ttk.Frame(input_frame)
+        speed_fields.grid(row=1, column=2, padx=5, pady=5, sticky="w")
+        self.speed = tk.StringVar()
+        ttk.Entry(speed_fields, textvariable=self.speed, width=8).grid(row=0, column=0)
+        self.speed_unit_menu = ttk.Combobox(
+            speed_fields, values=("km/h", "min/km"), state="readonly", width=7
         )
-        self.speed = tk.StringVar(value="6")
-        ttk.Entry(input_frame, textvariable=self.speed, width=7).grid(
-            row=1, column=2, padx=5, pady=5, sticky="w"
+        self.speed_unit_menu.grid(row=0, column=1, padx=(4, 0))
+        self.displayed_speed_unit = "km/h"
+        self.speed_unit_menu.set(self.displayed_speed_unit)
+        self.speed_unit_menu.bind("<<ComboboxSelected>>", self.switch_speed_unit)
+        self.speed_equivalent = tk.StringVar()
+        ttk.Label(input_frame, textvariable=self.speed_equivalent, wraplength=275).grid(
+            row=4, column=0, columnspan=3, padx=5, pady=(0, 3), sticky="w"
         )
+        self.rendering_speed = False
+        self.speed.trace_add("write", self.on_speed_edit)
+        self.set_editor_speed(6)
 
         ttk.Label(input_frame, text="Incline (%):").grid(
             row=2, column=2, padx=5, sticky="w"
@@ -546,7 +560,7 @@ class TreadmillApp:
         )
 
         segment_commands = ttk.Frame(input_frame)
-        segment_commands.grid(row=4, column=0, columnspan=3, sticky="w")
+        segment_commands.grid(row=5, column=0, columnspan=3, sticky="w")
         self.add_segment_button = self.make_button(
             segment_commands, text="Add Segment", role="Success",
             command=self.add_segment
@@ -647,6 +661,57 @@ class TreadmillApp:
             self.distance_unit_label.grid_remove()
             self.distance_unit_menu.grid_remove()
 
+    def set_editor_speed(self, speed):
+        # Keep the original value alongside the rendered entry until an edit.
+        self.editor_speed_kmh = speed
+        self.rendering_speed = True
+        try:
+            is_pace = self.displayed_speed_unit == "min/km"
+            self.speed_label.config(text="Pace (MM:SS):" if is_pace else "Speed:")
+            self.speed.set(format_pace(speed) if is_pace else str(speed))
+        finally:
+            self.rendering_speed = False
+        self.update_speed_equivalent()
+
+    def on_speed_edit(self, *_):
+        if not self.rendering_speed:
+            self.editor_speed_kmh = None
+            self.update_speed_equivalent()
+
+    def get_editor_speed(self):
+        if self.editor_speed_kmh is not None:
+            return self.editor_speed_kmh
+        if self.displayed_speed_unit == "min/km":
+            return parse_pace_speed(self.speed.get())
+        return parse_speed_kmh(self.speed.get())
+
+    def update_speed_equivalent(self):
+        is_pace = self.displayed_speed_unit == "min/km"
+        unit = "km/h" if is_pace else "min/km"
+        try:
+            speed = self.get_editor_speed()
+        except ValueError:
+            self.speed_equivalent.set(f"— {unit}")
+            return
+        if is_pace:
+            value = f"{speed:g}"
+            approximate = float(value) != speed
+        else:
+            value = format_pace(speed)
+            approximate = parse_pace_speed(value) != speed
+        prefix = "≈ " if approximate else ""
+        self.speed_equivalent.set(f"{prefix}{value} {unit}")
+
+    def switch_speed_unit(self, event=None):
+        try:
+            speed = self.get_editor_speed()
+        except ValueError as error:
+            self.speed_unit_menu.set(self.displayed_speed_unit)
+            messagebox.showerror("Invalid speed or pace", str(error))
+            return
+        self.displayed_speed_unit = self.speed_unit_menu.get()
+        self.set_editor_speed(speed)
+
     def apply_preset(self, event=None):
         preset = self.preset_type.get()
         duration, speed, incline = self.segment_presets[preset]
@@ -656,7 +721,7 @@ class TreadmillApp:
         self.loaded_time_minutes = None
         self.measure_drafts = {"Distance": str(duration)}
         self.distance_unit.set("km")
-        self.speed.set(str(speed))
+        self.set_editor_speed(speed)
         self.incline.set(str(incline))
         self.update_measure_label()
 
@@ -677,7 +742,7 @@ class TreadmillApp:
                 "measure_mode": mode,
                 "measure_value": value,
                 "distance_unit": self.distance_unit.get(),
-                "speed_kmh": self.speed.get(),
+                "speed_kmh": self.get_editor_speed(),
                 "incline_percent": self.incline.get(),
             })
         except ValueError as error:
@@ -878,7 +943,7 @@ class TreadmillApp:
         else:
             self.measure_value.set(str(segment.get("measure_value", segment["duration_min"])))
         self.distance_unit.set(segment.get("distance_unit", "km"))
-        self.speed.set(str(segment["speed_kmh"]))
+        self.set_editor_speed(segment["speed_kmh"])
         self.incline.set(str(segment["incline_percent"]))
         self.preset_type.set("Custom")
         self.update_measure_label()
@@ -941,7 +1006,7 @@ class TreadmillApp:
         self.measure_mode.set("Time")
         self.measure_value.set("10:00")
         self.distance_unit.set("km")
-        self.speed.set("6")
+        self.set_editor_speed(6)
         self.incline.set("0")
         self.update_measure_label()
         self.update_segment_button.config(state="disabled")

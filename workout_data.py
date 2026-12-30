@@ -75,6 +75,39 @@ def _number(value, label):
     return result
 
 
+def parse_speed_kmh(value):
+    """Apply the existing workout speed range to a numeric value or editor input."""
+    speed = _number(value, "Speed")
+    if not 0 < speed <= 20:
+        raise ValueError("Speed must be greater than 0 and no more than 20 km/h.")
+    return speed
+
+
+def parse_pace_speed(value):
+    """Convert pace input directly to the authoritative speed in km/h."""
+    match = re.fullmatch(r"([0-9]+):([0-5][0-9])", value.strip())
+    if match is None:
+        raise ValueError("Enter a pace in MM:SS with seconds from 00 to 59.")
+    minutes, seconds = match.groups()
+    try:
+        total_seconds = int(minutes) * 60 + int(seconds)
+    except ValueError:
+        raise ValueError("Pace is too large.") from None
+    if total_seconds == 0:
+        raise ValueError("Pace must be greater than 00:00.")
+    return parse_speed_kmh(3600 / total_seconds)
+
+
+def format_pace(speed):
+    """Display a valid speed as pace rounded to the nearest whole second."""
+    numerator, denominator = speed.as_integer_ratio()
+    # Divide as integers so the reciprocal of a very small speed stays finite.
+    seconds, remainder = divmod(3600 * denominator, numerator)
+    seconds += 2 * remainder >= numerator
+    minutes, seconds = divmod(seconds, 60)
+    return f"{minutes:02}:{seconds:02}"
+
+
 def _positive(value, label):
     result = _number(value, label)
     if result <= 0:
@@ -110,10 +143,8 @@ def normalize_segment(segment):
     """Read legacy time segments and current time/distance segments."""
     segment = _object(segment, SEGMENT_FIELDS, "Segment")
     name = _name(_required(segment, "name", "Segment"), "Segment name")
-    speed = _number(_required(segment, "speed_kmh", "Segment"), "Speed")
+    speed = parse_speed_kmh(_required(segment, "speed_kmh", "Segment"))
     incline = _number(_required(segment, "incline_percent", "Segment"), "Incline")
-    if not 0 < speed <= 20:
-        raise ValueError("Speed must be greater than 0 and no more than 20 km/h.")
     if not -3 <= incline <= 12:
         raise ValueError("Incline must be between -3% and 12%.")
 

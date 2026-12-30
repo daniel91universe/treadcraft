@@ -54,7 +54,8 @@ class LinuxControlTests(unittest.TestCase):
             self.assertGreater(scrollbar.winfo_width() * scrollbar.winfo_height(), 0)
         combos = [combo for combo in self.controls(self.root, ttk.Combobox)
                   if combo.winfo_ismapped()]
-        self.assertEqual(len(combos), 2)
+        self.assertEqual(len(combos), 3)
+        self.assertIn(self.app.speed_unit_menu, combos)
         for combo in combos:
             arrow_x = next(x for x in range(combo.winfo_width())
                            if combo.identify(x, combo.winfo_height() // 2) == "downarrow")
