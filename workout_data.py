@@ -1,6 +1,8 @@
 """Pure validation and calculations for the existing workout JSON formats."""
 
 import math
+import re
+from decimal import Decimal, ROUND_HALF_UP
 
 
 SEGMENT_FIELDS = {
@@ -11,6 +13,31 @@ WORKOUT_FIELDS = {
     "format_version", "workout_name", "blocks", "segments",
     "total_duration_min", "estimated_distance_km",
 }
+
+
+def parse_time_minutes(value):
+    """Convert editor input to the numeric minutes used by workout JSON."""
+    match = re.fullmatch(r"([0-9]{2,}):([0-5][0-9])", value.strip())
+    if match is None:
+        raise ValueError("Enter a duration in MM:SS with seconds from 00 to 59.")
+    try:
+        whole_minutes = int(match[1])
+        seconds = whole_minutes * 60 + int(match[2])
+        minutes = seconds / 60
+    except (ValueError, OverflowError):
+        raise ValueError("Duration is too large.") from None
+    if seconds == 0:
+        raise ValueError("Duration must be greater than 00:00.")
+    if format_time_minutes(minutes) != f"{whole_minutes:02}:{match[2]}":
+        raise ValueError("Duration is too large to preserve second precision.")
+    return minutes
+
+
+def format_time_minutes(minutes):
+    """Display minutes on a whole-second clock with an unbounded minute field."""
+    seconds = (Decimal(str(minutes)) * 60).to_integral_value(rounding=ROUND_HALF_UP)
+    whole_minutes, remainder = divmod(int(seconds), 60)
+    return f"{whole_minutes:02}:{remainder:02}"
 
 
 def _object(value, fields, label):
@@ -139,8 +166,14 @@ def normalize_segment(segment):
     }
 
 
+def segment_duration_minutes(segment):
+    if segment.get("measure_mode", "Time") == "Time" and "measure_value" in segment:
+        return segment["measure_value"]
+    return segment["duration_min"]
+
+
 def calculate_totals(blocks):
-    """Calculate totals from normalized entries, using existing rounding rules."""
+    """Use programmed times and the existing estimates for distance segments."""
     duration = 0.0
     distance = 0.0
     for entry in blocks:
@@ -151,7 +184,7 @@ def calculate_totals(blocks):
             segments = entry["segments"]
             repetitions = entry["repetitions"]
         for segment in segments:
-            duration += segment["duration_min"] * repetitions
+            duration += segment_duration_minutes(segment) * repetitions
             distance += segment["estimated_distance_km"] * repetitions
     return (_number(duration, "Total duration"),
             _number(distance, "Total distance"))

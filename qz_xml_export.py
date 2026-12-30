@@ -58,7 +58,10 @@ def _row_attributes(segment, path, repetitions, diagnostics):
 
     if not by_distance:
         seconds = int(rounded)
-        adjustment = rounded - exact
+        # Whole-second inputs are stored as float minutes in v4 JSON. An
+        # identical round trip through those minutes means no time was lost.
+        if segment["measure_value"] != seconds / 60:
+            adjustment = rounded - exact
         if adjustment:
             diagnostics.append(Diagnostic(
                 "warning", "duration_rounded",

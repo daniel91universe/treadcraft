@@ -13,7 +13,8 @@ from tempfile import NamedTemporaryFile
 from threading import Event, Thread
 import xml.etree.ElementTree as ET
 from workout_data import (
-    normalize_segment, normalize_workout, normalize_block_values,
+    format_time_minutes, normalize_segment, normalize_workout, normalize_block_values,
+    parse_time_minutes, segment_duration_minutes,
     calculate_totals as workout_totals,
 )
 from device_capabilities import ProfileCompatibilityError, assess_workout
@@ -98,6 +99,9 @@ class TreadmillApp:
 
         self.blocks = []
         self.editing_segment = None
+        self.loaded_time_minutes = None
+        self.measure_drafts = {}
+        self.displayed_measure_mode = "Time"
         self.editing_block = None
 
         # Presets are expressed as (duration in minutes, speed km/h, incline %).
@@ -379,7 +383,7 @@ class TreadmillApp:
 
         self.tree.heading("#0", text="Block / Segment")
         headings = {
-            "duration": "Time (min)", "speed": "Speed km/h",
+            "duration": "Time (MM:SS)", "speed": "Speed km/h",
             "incline": "Incline %", "distance": "Dist. (km)",
         }
         heading_font = tkfont.Font(root=self.root, family=UI_FONT, size=9, weight="bold")
@@ -497,11 +501,11 @@ class TreadmillApp:
             width=10,
         )
         mode_menu.grid(row=1, column=0, pady=5, sticky="w")
-        mode_menu.bind("<<ComboboxSelected>>", self.update_measure_label)
+        mode_menu.bind("<<ComboboxSelected>>", self.switch_measure_mode)
 
-        self.measure_label = ttk.Label(input_frame, text="Duration (min):")
+        self.measure_label = ttk.Label(input_frame, text="Duration (MM:SS):")
         self.measure_label.grid(row=2, column=1, padx=5, sticky="w")
-        self.measure_value = tk.StringVar(value="10")
+        self.measure_value = tk.StringVar(value="10:00")
         self.measure_entry = ttk.Entry(
             input_frame, textvariable=self.measure_value, width=10
         )
@@ -623,13 +627,23 @@ class TreadmillApp:
     # PRESETS, MEASUREMENT MODE AND VALIDATION
     # --------------------------------------------------
 
-    def update_measure_label(self, event=None):
-        if self.measure_mode.get() == "Distance":
+    def switch_measure_mode(self, event):
+        mode = self.measure_mode.get()
+        if mode == self.displayed_measure_mode:
+            return
+        value = self.measure_value.get()
+        self.measure_drafts[self.displayed_measure_mode] = value
+        self.measure_value.set(self.measure_drafts.get(mode, "10:00" if mode == "Time" else "10"))
+        self.update_measure_label()
+
+    def update_measure_label(self):
+        self.displayed_measure_mode = self.measure_mode.get()
+        if self.displayed_measure_mode == "Distance":
             self.measure_label.config(text="Distance:")
             self.distance_unit_label.grid()
             self.distance_unit_menu.grid()
         else:
-            self.measure_label.config(text="Duration (min):")
+            self.measure_label.config(text="Duration (MM:SS):")
             self.distance_unit_label.grid_remove()
             self.distance_unit_menu.grid_remove()
 
@@ -638,7 +652,9 @@ class TreadmillApp:
         duration, speed, incline = self.segment_presets[preset]
         self.segment_name.set(preset)
         self.measure_mode.set("Time")
-        self.measure_value.set(str(duration))
+        self.measure_value.set(format_time_minutes(duration))
+        self.loaded_time_minutes = None
+        self.measure_drafts = {"Distance": str(duration)}
         self.distance_unit.set("km")
         self.speed.set(str(speed))
         self.incline.set(str(incline))
@@ -646,10 +662,20 @@ class TreadmillApp:
 
     def get_segment_values(self):
         try:
+            mode = self.measure_mode.get()
+            value = self.measure_value.get()
+            if mode == "Time":
+                original = self.loaded_time_minutes
+                # Old files can contain fractions of a second. Preserve them on
+                # unrelated edits while the displayed duration stays the same.
+                if original is not None and value.strip() == format_time_minutes(original):
+                    value = original
+                else:
+                    value = parse_time_minutes(value)
             return normalize_segment({
                 "name": self.segment_name.get(),
-                "measure_mode": self.measure_mode.get(),
-                "measure_value": self.measure_value.get(),
+                "measure_mode": mode,
+                "measure_value": value,
                 "distance_unit": self.distance_unit.get(),
                 "speed_kmh": self.speed.get(),
                 "incline_percent": self.incline.get(),
@@ -842,8 +868,15 @@ class TreadmillApp:
                    else self.blocks[first]["segment"])
         self.editing_segment = location
         self.segment_name.set(segment["name"])
-        self.measure_mode.set(segment.get("measure_mode", "Time"))
-        self.measure_value.set(str(segment.get("measure_value", segment["duration_min"])))
+        mode = segment.get("measure_mode", "Time")
+        self.measure_mode.set(mode)
+        self.loaded_time_minutes = None
+        self.measure_drafts.clear()
+        if mode == "Time":
+            self.loaded_time_minutes = segment_duration_minutes(segment)
+            self.measure_value.set(format_time_minutes(self.loaded_time_minutes))
+        else:
+            self.measure_value.set(str(segment.get("measure_value", segment["duration_min"])))
         self.distance_unit.set(segment.get("distance_unit", "km"))
         self.speed.set(str(segment["speed_kmh"]))
         self.incline.set(str(segment["incline_percent"]))
@@ -901,10 +934,12 @@ class TreadmillApp:
 
     def reset_segment_editor(self):
         self.editing_segment = None
+        self.loaded_time_minutes = None
+        self.measure_drafts.clear()
         self.preset_type.set("Custom")
         self.segment_name.set("")
         self.measure_mode.set("Time")
-        self.measure_value.set("10")
+        self.measure_value.set("10:00")
         self.distance_unit.set("km")
         self.speed.set("6")
         self.incline.set("0")
@@ -971,7 +1006,7 @@ class TreadmillApp:
                 segment = entry["segment"]
                 iid = f"standalone_{block_index}"
                 self.tree.insert("", "end", iid=iid, text=segment["name"], values=(
-                    f"{segment['duration_min']:.2f}", f"{segment['speed_kmh']:g}",
+                    format_time_minutes(segment_duration_minutes(segment)), f"{segment['speed_kmh']:g}",
                     f"{segment['incline_percent']:g}", f"{segment['estimated_distance_km']:.3f}"
                 ), tags=(self.segment_colour_tag(segment),))
                 self.tree_item_data[iid] = {"kind": "segment", "segment": segment,
@@ -979,19 +1014,18 @@ class TreadmillApp:
                 continue
 
             repetitions = entry["repetitions"]
-            block_duration = sum(seg["duration_min"] for seg in entry["segments"])
-            block_distance = sum(seg["estimated_distance_km"] for seg in entry["segments"])
+            block_duration, block_distance = workout_totals([entry])
             block_id = f"block_{block_index}"
             self.tree.insert("", "end", iid=block_id,
                 text=f"{repetitions}×{entry['name']}", values=(
-                    f"{block_duration * repetitions:.2f}", "-", "-", f"{block_distance * repetitions:.2f}"
+                    format_time_minutes(block_duration), "-", "-", f"{block_distance:.2f}"
                 ), open=True, tags=("block",))
             self.tree_item_data[block_id] = {"kind": "block", "block": entry}
 
             for segment_index, segment in enumerate(entry["segments"]):
                 iid = f"segment_{block_index}_{segment_index}"
                 self.tree.insert(block_id, "end", iid=iid, text=segment["name"], values=(
-                    f"{segment['duration_min']:.2f}", f"{segment['speed_kmh']:g}",
+                    format_time_minutes(segment_duration_minutes(segment)), f"{segment['speed_kmh']:g}",
                     f"{segment['incline_percent']:g}", f"{segment['estimated_distance_km']:.3f}"
                 ), tags=(self.segment_colour_tag(segment),))
                 self.tree_item_data[iid] = {"kind": "segment", "segment": segment,
@@ -1286,7 +1320,7 @@ class TreadmillApp:
     def update_summary(self):
         total_duration, total_distance = self.calculate_totals()
         self.summary.set(
-            f"Total duration: {total_duration:.2f} min"
+            f"Total duration: {format_time_minutes(total_duration)}"
             f" | Estimated distance: {total_distance:.2f} km"
         )
 

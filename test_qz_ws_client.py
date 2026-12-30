@@ -12,7 +12,7 @@ from qz_ws_payload import build_save_payload
 class QzClientTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.payload = build_save_payload({"segments": [{
-            "name": "Run", "duration_min": 5, "speed_kmh": 8, "incline_percent": 1,
+            "name": "Run", "duration_min": 20 / 60, "speed_kmh": 8, "incline_percent": 1,
         }]}, name="Test workout")
 
     async def server(self, handler):
@@ -104,6 +104,9 @@ class QzClientTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(requests[0], {"msg": "savetrainingprogram", "content": {
             "name": first.name, "list": self.payload["content"]["list"],
         }})
+        self.assertEqual(requests[0]["content"]["list"], [{
+            "duration": "00:00:20", "speed": 8, "inclination": 1, "forcespeed": True,
+        }])
         self.assertEqual(self.payload["content"]["name"], "Test workout")
 
     async def test_malformed_reply_is_uncertain(self):

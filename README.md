@@ -47,11 +47,13 @@ Close the Tkinter test window before launching the app. Runtime versions are web
 ## Create and edit workouts
 
 1. Enter a workout name.
-2. In **Segments**, choose the type and name, Time (minutes) or Distance (km/m), speed in km/h and incline in percent.
+2. In **Segments**, choose the type and name, Time (`MM:SS`) or Distance (km/m), speed in km/h and incline in percent. Enter a positive time such as `00:20`, `01:30`, `02:20` or `10:00`. Use two or more minute digits and two second digits from `00` to `59`. For example, `60:01` means 60 minutes and one second.
 3. **Add Segment** inserts at the top level with no selection, after a selected top-level segment, or inside the selected block/its selected segment. Click blank list space or press Esc to clear the selection.
 4. In **Blocks**, enter a name and repetition count, choose **Add Block**, then select the block to add its intervals and recoveries.
 5. Select a segment to edit its fields and choose **Update Segment**. Duplicate and Remove operate on the selected item. Block actions follow the same arrangement. Drag blocks to reorder whole repeats; drag segments for segment moves.
 6. **Save Workout** saves editable JSON; **Open Workout** reloads it. Reordering changes the order of exported rows, not the JSON/XML formats.
+
+Workout JSON continues to store numeric minutes for timed segments. Older durations with fractional seconds are displayed to the nearest second and retain their original precision until you change the duration. Times shown for distance segments are estimates. QZ accepts per-row durations from `00:00:01` through `23:59:59`.
 
 ## QZ discovery, verification and sending
 
