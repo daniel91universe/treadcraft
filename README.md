@@ -57,6 +57,8 @@ Workout JSON continues to store numeric minutes for timed segments and numeric k
 
 Use **Workout Preview** beside the summary to jump to the graph below the editor. It plots speed and incline against elapsed time. The steps show the programmed targets in workout order, including each repeat. Distance segments contribute estimated durations. The graph updates when you apply an edit. For workouts with more than 2,000 segment occurrences, the preview labels the displayed prefix and the summary still covers the full workout.
 
+**Validation** beside the summary counts errors, warnings and informational findings for the committed workout. Open the list and use **Go to item** when a finding points to an editable segment or block. Empty blocks raise a warning and can be filled as you build the workout. The details also explain when a positive duration displays as `00:00` and when the preview shows only part of the workout. Errors identify totals the file format already rejects. The QZ compatibility check and export diagnostics are available through their existing controls.
+
 ## QZ discovery, verification and sending
 
 Automatic discovery requires QZ to publish **`_qzws._tcp.local.`** with its current WebSocket endpoint. Support is not universal across QZ versions. Official QZ Android 2.20.29 without this advertisement cannot be discovered automatically; XML file import remains available.

@@ -263,6 +263,68 @@ def calculate_totals(blocks):
             _number(distance, "Total distance"))
 
 
+@dataclass(frozen=True)
+class WorkoutIssue:
+    severity: str
+    code: str
+    message: str
+    entry_index: int | None = None
+    segment_index: int | None = None
+
+
+@dataclass(frozen=True)
+class EditorWorkoutAssessment:
+    totals: tuple[float, float] | None
+    profile: WorkoutProfile
+    issues: tuple[WorkoutIssue, ...]
+
+
+def assess_editor_workout(blocks):
+    """Assess committed, normalized editor entries without expanding repeats."""
+    issues = []
+    try:
+        totals = calculate_totals(blocks)
+    except ValueError as error:
+        totals = None
+        guidance = " Reduce segment durations, distances or repetitions."
+        for index, entry in enumerate(blocks):
+            if entry["type"] != "block":
+                continue
+            try:
+                calculate_totals([entry])
+            except ValueError as block_error:
+                issues.append(WorkoutIssue("ERROR", "block_totals",
+                                           str(block_error) + guidance, index))
+        if not any(issue.message == str(error) + guidance for issue in issues):
+            issues.append(WorkoutIssue("ERROR", "workout_totals", str(error) + guidance))
+
+    information = []
+    for index, (entry, (segments, _)) in enumerate(zip(blocks, _segment_groups(blocks))):
+        if not segments:
+            issues.append(WorkoutIssue("WARNING", "empty_block",
+                                       "This block contributes no segments. Add a segment or remove the block.",
+                                       index))
+        for offset, segment in enumerate(segments):
+            duration = segment_duration_minutes(segment)
+            if duration < 1 / 60 and format_time_minutes(duration) == "00:00":
+                basis = "estimated" if segment["measure_mode"] == "Distance" else "programmed"
+                information.append(WorkoutIssue(
+                    "INFO", "subsecond_display",
+                    f"The {basis} duration is {duration * 60:.4g} s. The table rounds it to 00:00.",
+                    index, None if entry["type"] == "segment" else offset,
+                ))
+
+    profile = build_workout_profile(blocks)
+    shown = len(profile.spans)
+    if shown < profile.occurrences:
+        information.append(WorkoutIssue(
+            "INFO", "partial_preview",
+            f"Workout Preview shows the first {shown:,} of {profile.occurrences:,} segment "
+            "occurrences. The workout still contains all occurrences.",
+        ))
+    return EditorWorkoutAssessment(totals, profile, tuple(issues + information))
+
+
 def normalize_workout(workout):
     """Validate completely before the caller replaces its current UI state.
 

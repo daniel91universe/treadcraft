@@ -4,7 +4,7 @@ from decimal import Decimal
 import tkinter as tk
 from tkinter import font as tkfont, ttk
 
-from workout_data import WorkoutProfile, build_workout_profile, format_time_minutes
+from workout_data import WorkoutProfile, format_time_minutes
 
 
 class WorkoutPreview(ttk.LabelFrame):
@@ -25,8 +25,8 @@ class WorkoutPreview(ttk.LabelFrame):
         self.window = self.winfo_toplevel()
         self.canvas.bind("<Configure>", self.schedule_draw)
 
-    def set_workout(self, blocks, total_minutes):
-        self.profile = build_workout_profile(blocks)
+    def set_profile(self, profile, total_minutes):
+        self.profile = profile
         self.total_minutes = total_minutes
         self.schedule_draw()
 
@@ -63,7 +63,8 @@ class WorkoutPreview(ttk.LabelFrame):
         spans = self.profile.spans
         end = spans[-1].end
         truncated = len(spans) < self.profile.occurrences
-        axis_minutes = end if truncated else Decimal(str(self.total_minutes))
+        axis_minutes = (end if truncated or self.total_minutes is None
+                        else Decimal(str(self.total_minutes)))
         # Both curves use the same positions and segment boundaries.
         points = [left + (right - left) * float(span.start / end) for span in spans] + [right]
         last_border = left

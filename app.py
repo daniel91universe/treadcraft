@@ -13,12 +13,13 @@ from tempfile import NamedTemporaryFile
 from threading import Event, Thread
 import xml.etree.ElementTree as ET
 from workout_data import (
-    format_pace, format_time_minutes, normalize_segment, normalize_workout,
+    assess_editor_workout, format_pace, format_time_minutes, normalize_segment, normalize_workout,
     normalize_block_values, parse_pace_speed, parse_speed_kmh, parse_time_minutes,
     segment_duration_minutes,
     calculate_totals as workout_totals,
 )
 from workout_preview import WorkoutPreview
+from workout_validation_ui import ValidationDetails
 from device_capabilities import ProfileCompatibilityError, assess_workout
 from qz_connection_config import load_qz_endpoint, save_qz_endpoint
 from qz_discovery import verify_service
@@ -313,6 +314,12 @@ class TreadmillApp:
         summary_bar.pack(fill="x")
         self.make_button(summary_bar, text="Workout Preview", role="Secondary",
                          command=self.show_workout_preview).pack(side="right")
+        self.validation_details = None
+        self.validation_button = self.make_button(
+            summary_bar, text="Validation · No findings", role="Secondary",
+            command=self.show_validation_details,
+        )
+        self.validation_button.pack(side="right", padx=(0, 6))
         self.summary = tk.StringVar()
         ttk.Label(
             summary_bar,
@@ -1094,11 +1101,16 @@ class TreadmillApp:
                 continue
 
             repetitions = entry["repetitions"]
-            block_duration, block_distance = workout_totals([entry])
+            try:
+                block_duration, block_distance = workout_totals([entry])
+                duration_text, distance_text = format_time_minutes(block_duration), f"{block_distance:.2f}"
+            except ValueError:
+                # The validation details explain the existing aggregate limit.
+                duration_text = distance_text = "Unavailable"
             block_id = f"block_{block_index}"
             self.tree.insert("", "end", iid=block_id,
                 text=f"{repetitions}×{entry['name']}", values=(
-                    format_time_minutes(block_duration), "-", "-", f"{block_distance:.2f}"
+                    duration_text, "-", "-", distance_text
                 ), open=True, tags=("block",))
             self.tree_item_data[block_id] = {"kind": "block", "block": entry}
 
@@ -1398,12 +1410,72 @@ class TreadmillApp:
         return workout_totals(self.blocks)
 
     def update_summary(self):
-        total_duration, total_distance = self.calculate_totals()
-        self.summary.set(
-            f"Total duration: {format_time_minutes(total_duration)}"
-            f" | Estimated distance: {total_distance:.2f} km"
-        )
-        self.workout_preview.set_workout(self.blocks, total_duration)
+        assessment = assess_editor_workout(self.blocks)
+        total_duration = None
+        if assessment.totals is None:
+            self.summary.set("Workout totals unavailable")
+        else:
+            total_duration, total_distance = assessment.totals
+            self.summary.set(
+                f"Total duration: {format_time_minutes(total_duration)}"
+                f" | Estimated distance: {total_distance:.2f} km"
+            )
+        self.workout_preview.set_profile(assessment.profile, total_duration)
+
+        self.validation_issues = assessment.issues
+        counts = {}
+        for issue in assessment.issues:
+            counts[issue.severity] = counts.get(issue.severity, 0) + 1
+        labels = []
+        for severity, singular, plural in (
+            ("ERROR", "error", "errors"), ("WARNING", "warning", "warnings"),
+            ("INFO", "info", "info"),
+        ):
+            count = counts.get(severity, 0)
+            if count:
+                labels.append(f"{count:,} {singular if count == 1 else plural}")
+        status = " · ".join(labels) if labels else "No findings"
+        self.validation_button.configure(text=f"Validation · {status}",
+                                         state="normal" if labels else "disabled")
+        if self.validation_details is not None and self.validation_details.winfo_exists():
+            self.validation_details.set_findings(self.validation_findings())
+
+    def validation_findings(self):
+        findings = []
+        for issue in self.validation_issues:
+            index, offset = issue.entry_index, issue.segment_index
+            target, location = None, "Workout"
+            if index is not None:
+                entry = self.blocks[index]
+                if entry["type"] == "segment":
+                    target, name = f"standalone_{index}", entry["segment"]["name"]
+                    location = f"Item {index + 1} · {name}"
+                elif offset is None:
+                    target = f"block_{index}"
+                    location = f"Block {index + 1} · {entry['name']}"
+                else:
+                    target = f"segment_{index}_{offset}"
+                    name = entry["segments"][offset]["name"]
+                    location = f"Block {index + 1}, segment {offset + 1} · {name}"
+            findings.append((f"{issue.severity} · {location}", issue.message, target))
+        return findings
+
+    def show_validation_details(self):
+        if self.validation_details is None or not self.validation_details.winfo_exists():
+            self.validation_details = ValidationDetails(
+                self.root, self.colors, UI_FONT, self.go_to_validation_item,
+            )
+            self.set_windows_icons(self.validation_details)
+            self.validation_details.set_findings(self.validation_findings())
+        self.validation_details.lift()
+        self.validation_details.issue_list.focus_set()
+
+    def go_to_validation_item(self, item):
+        self.page_canvas.yview_moveto(0)
+        self.tree.see(item)
+        self.tree.focus(item)
+        self.tree.selection_set(item)
+        self.tree.focus_set()
 
     # --------------------------------------------------
     # SAVE WORKOUT
