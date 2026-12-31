@@ -128,6 +128,50 @@ class WorkoutPreviewTests(unittest.TestCase):
         self.assertIn('07:00', self.app.summary.get())
         self.assertTrue(any('estimated' in note.lower() for note in self.text('axis-note')))
 
+    def test_plot_height_and_independent_axis_ticks(self):
+        self.open(mixed_workout())
+        rectangle = next(item for item in self.canvas.find_all()
+                         if self.canvas.type(item) == "rectangle")
+        left, top, right, bottom = self.canvas.coords(rectangle)
+        self.assertEqual(bottom - top, 10 * self.app.workout_preview.line_height)
+        for tag, labels, edge, side in (
+            ("speed-tick", ["0", "5", "10", "15", "20"], left, -1),
+            ("incline-tick", ["−3", "0", "3", "6", "9", "12"], right, 1),
+        ):
+            self.assertEqual(self.text(tag), labels)
+            for index, item in enumerate(self.canvas.find_withtag(tag)):
+                x, y = self.canvas.coords(item)
+                self.assertEqual(x, edge + side * 7)
+                self.assertAlmostEqual(y, bottom - index * (bottom - top) / (len(labels) - 1))
+        grid = [self.canvas.coords(item) for item in self.canvas.find_withtag("speed-grid")]
+        self.assertEqual(grid, [[left, bottom - step * (bottom - top) / 4,
+                                 right, bottom - step * (bottom - top) / 4]
+                                for step in (1, 2, 3)])
+
+    def test_minimum_window_can_scroll_to_the_temporal_axis(self):
+        self.open(mixed_workout())
+        width, height = self.root.minsize()
+        self.root.geometry(f"{width}x{height}")
+        self.root.update()
+        self.app.show_workout_preview()
+        self.root.update()
+        page = self.app.page_canvas
+        legend_y = self.canvas.winfo_rooty() + self.app.workout_preview.line_height
+        self.assertGreaterEqual(legend_y, page.winfo_rooty())
+        self.assertLess(legend_y, page.winfo_rooty() + page.winfo_height())
+        page.yview_scroll(1, "pages")
+        self.root.update()
+        self.assertEqual(page.yview()[1], 1)
+        axis_note = self.canvas.bbox("axis-note")
+        self.assertGreaterEqual(
+            self.canvas.winfo_rooty() + axis_note[1], page.winfo_rooty())
+        self.assertLessEqual(self.canvas.winfo_rooty() + axis_note[3],
+                             page.winfo_rooty() + page.winfo_height())
+        page.yview_moveto(0)
+        self.root.update()
+        self.assertEqual(page.yview()[0], 0)
+        self.assertTrue(self.app.validation_button.winfo_ismapped())
+
     def test_draft_changes_and_unit_switch_leave_profile_until_segment_update(self):
         self.assertFalse(self.line('speed-profile'))
         self.app.measure_value.set('00:20')

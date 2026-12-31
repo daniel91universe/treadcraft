@@ -15,7 +15,7 @@ class WorkoutPreview(ttk.LabelFrame):
         self.heading_font = tkfont.Font(self, family=font_family, size=9, weight="bold")
         self.line_height = self.font.metrics("linespace")
         self.canvas = tk.Canvas(
-            self, width=1, height=9 * self.line_height,
+            self, width=1, height=14 * self.line_height,
             background=colors["input"], highlightthickness=0, borderwidth=0,
         )
         self.canvas.pack(fill="x")
@@ -57,7 +57,7 @@ class WorkoutPreview(ttk.LabelFrame):
         if right <= left:
             return
 
-        top, bottom = 1.5 * line, 6.5 * line
+        top, bottom = 1.5 * line, 11.5 * line
         canvas.create_rectangle(left, top, right, bottom, outline=self.colors["border"],
                                 fill=self.colors["background"])
         spans = self.profile.spans
@@ -75,9 +75,14 @@ class WorkoutPreview(ttk.LabelFrame):
                 last_border = start
 
         speed_color, incline_color = self.colors["accent"], "#FFC078"
-        self.draw_scale(left, top, bottom, (0, 10, 20), "Speed (km/h)", speed_color,
+        speed_ticks = (0, 5, 10, 15, 20)
+        # One grid follows the speed axis. Incline uses right-side ticks.
+        for tick in speed_ticks[1:-1]:
+            y = bottom - (bottom - top) * tick / speed_ticks[-1]
+            canvas.create_line(left, y, right, y, fill="#17344D", tags="speed-grid")
+        self.draw_scale(left, top, bottom, speed_ticks, "Speed (km/h) · grid", speed_color,
                         left_axis=True)
-        self.draw_scale(right, top, bottom, (-3, 0, 6, 12), "Incline (%)", incline_color,
+        self.draw_scale(right, top, bottom, (-3, 0, 3, 6, 9, 12), "Incline (%)", incline_color,
                         left_axis=False)
         self.draw_steps(points, [span.speed for span in spans], top, bottom,
                         0, 20, speed_color, None, "speed-profile")
@@ -89,7 +94,7 @@ class WorkoutPreview(ttk.LabelFrame):
             x = left + (right - left) * fraction
             anchor = ("w" if index == 0 else "e" if index == 4 else "center")
             canvas.create_text(
-                x, 7.15 * line, anchor=anchor,
+                x, bottom + 0.65 * line, anchor=anchor,
                 text=self.time_label(axis_minutes * index / 4, axis_minutes),
                 fill=self.colors["foreground"], font=self.font, tags="time-tick",
             )
@@ -99,7 +104,7 @@ class WorkoutPreview(ttk.LabelFrame):
         if truncated:
             note += f" · first {len(spans):,} of {self.profile.occurrences:,} segments"
         canvas.create_text(
-            left, 8.35 * line, anchor="w", text=note, fill=self.colors["foreground"],
+            left, bottom + 1.85 * line, anchor="w", text=note, fill=self.colors["foreground"],
             font=self.font, tags="axis-note",
         )
 
@@ -123,7 +128,7 @@ class WorkoutPreview(ttk.LabelFrame):
             canvas.create_line(edge, y, edge - direction * 4, y, fill=color)
             canvas.create_text(
                 edge - direction * 7, y, anchor="e" if left_axis else "w",
-                text=str(tick).replace("-", "−"), fill=color, font=self.font,
+                text=str(tick).replace("-", "−"), fill=color, font=self.font, tags="speed-tick" if left_axis else "incline-tick",
             )
 
     def draw_steps(self, points, values, top, bottom, low, high, color, dash, tag):
